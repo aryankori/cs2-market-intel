@@ -1,24 +1,24 @@
 # Market Intelligence Platform
 
-**A practical, evidence-first digital market intelligence prototype.** CS2 skins are the first vertical; marketplace adapters and analytical logic are designed to be replaceable as the product expands.
+An evidence-first digital market intelligence prototype. CS2 skins are the first vertical; provider adapters and analytics are designed to be extended to other fragmented digital markets.
 
-> **Current status:** prototype foundation. The dashboard, SQLite persistence, deterministic margin/liquidity calculations, synthetic demo dataset, and read-only CSFloat/Skinport adapters are implemented. Collection is manually triggered. The product does not place orders, execute trades, send external notifications, or guarantee that a historical sale reference can be realised.
+> **Prototype status:** FastAPI + SQLite backend, read-only CSFloat and Skinport adapters, synthetic demo seed, fee-adjusted margin engine, liquidity proxy, evidence-linked insights, dashboard and in-app alerts. Ingestion is manually triggered. This is not a trading bot.
 
-## What it does
+## Features
 
 - Collects CSFloat active buy-now listings (one page, up to 50 records per request).
-- Collects Skinport aggregate sales history for tracked items.
-- Stores marketplace observations and timestamps in SQLite.
-- Compares listing snapshots with historical sale references.
-- Calculates indicative net margin only when purchase, sale and withdrawal fees are configured.
-- Produces a transparent liquidity proxy and deterministic, evidence-linked summaries.
-- Exposes a local dashboard and JSON API.
-- Generates deduplicated in-app candidate alerts with freshness checks and acknowledgement.
+- Collects Skinport aggregate completed-sale statistics.
+- Stores timestamped observations and ingestion-run results.
+- Compares cheapest observed asks with a 30-day median completed-sale reference.
+- Calculates indicative margin only when buy, sale and withdrawal fees are configured.
+- Generates a transparent liquidity proxy and deterministic evidence summaries.
+- Creates deduplicated in-app alerts with freshness checks and acknowledgement.
 
-## Quick start
+## Run locally
 
 Requirements: Python 3.11+.
 
+**Windows PowerShell**
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -28,10 +28,7 @@ python -m app.seed_demo
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000. API docs: http://127.0.0.1:8000/docs.
-
-macOS/Linux:
-
+**macOS / Linux**
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -41,38 +38,45 @@ python -m app.seed_demo
 uvicorn app.main:app --reload
 ```
 
-Skip the seed command to start with an empty database.
+Dashboard: http://127.0.0.1:8000 · API docs: http://127.0.0.1:8000/docs
 
-## Data and limitations
+Skip `python -m app.seed_demo` to start with an empty database.
 
-- **CSFloat:** documented read-only GET listings endpoint; one page of up to 50 results per manual run.
-- **Skinport:** documented aggregated sales-history endpoint; current connector requests USD only and applies a conservative local request cooldown.
-- Demo observations and demo fee schedules are explicitly labelled synthetic/assumption-based. They are not live prices or verified current fee routes.
-- Historical sale medians are reference prices, not executable bids.
-- Cross-market comparison uses `game + market_hash_name` as an initial identity key; float, paint seed, sticker and phase matching is incomplete.
-- Currency conversion, automated scheduling, email/Telegram delivery, order execution, multi-user auth and a production LLM integration are not implemented. The current insight layer uses deterministic evidence-backed templates.
-- Missing fee inputs remain unknown; they are never silently treated as zero.
+## Live data collection
 
-See [methodology](docs/METHODOLOGY.md), [architecture](docs/ARCHITECTURE.md), [data-source review](docs/DATA_SOURCES.md), [AI contract](docs/AI_CONTRACT.md) and [product proposal](docs/PRODUCT_PROPOSAL.md).
+Start the app and use the dashboard's collection controls, or call:
 
-## API overview
+- `POST /api/ingestion/run?source=csfloat&limit=50`
+- `POST /api/ingestion/run?source=skinport`
 
-| Endpoint | Method | Purpose |
-|---|---|---|
-| `/api/health` | GET | Health |
-| `/api/summary` | GET | Summary KPIs |
-| `/api/assets` | GET | Tracked assets |
-| `/api/assets/{id}/history` | GET | Asset observations |
-| `/api/opportunities` | GET | Candidate comparisons |
-| `/api/insights` | GET | Evidence summaries |
-| `/api/fees` | GET | Fee schedules |
-| `/api/fees/{marketplace}` | PUT | Configure marketplace fees |
-| `/api/ingestion/run?source=csfloat` | POST | Collect listings |
-| `/api/ingestion/run?source=skinport` | POST | Collect sale statistics |
-| `/api/ingestion/runs` | GET | Ingestion history |
-| `/api/alerts` | GET | Alert records |
-| `/api/alerts/evaluate?min_net_profit=5` | POST | Run signal scan |
-| `/api/alerts/{id}/acknowledge` | POST | Acknowledge alert |
+CSFloat's documented listings endpoint is read-only. Skinport's aggregated sales-history endpoint is rate-limited; the adapter spaces requests conservatively. See [data source review](docs/DATA_SOURCES.md). Confirm current provider terms and commercial usage rights before deployment.
+
+## Analytical guardrails
+
+- A completed-sale median is a historical benchmark, **not an executable bid**.
+- Initial matching uses `game + market_hash_name`; float, paint seed, stickers and variants are not fully resolved yet.
+- USD-only comparisons; FX conversion is not implemented.
+- Missing fees remain unknown and suppress net-profit output; they are never silently treated as zero.
+- Alerts require a fee-configured candidate, listing age ≤30 minutes and 30-day sales-stat age ≤24 hours. Duplicates are suppressed for six hours.
+- Demo observations and demo fee schedules are synthetic assumptions. They must not be mistaken for live market data or verified current fee routes.
+- No order execution, trading, Steam account access, automatic scheduling, external notification delivery, production LLM integration or multi-user authentication.
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Health check |
+| `GET /api/summary` | Dashboard KPIs |
+| `GET /api/assets` | Tracked assets |
+| `GET /api/assets/{id}/history` | Observation history |
+| `GET /api/opportunities` | Cross-market candidates |
+| `GET /api/insights` | Evidence summaries |
+| `GET /api/fees` / `PUT /api/fees/{marketplace}` | Fee schedule |
+| `POST /api/ingestion/run` | Manually collect from a source |
+| `GET /api/ingestion/runs` | Ingestion history |
+| `GET /api/alerts` | In-app alerts |
+| `POST /api/alerts/evaluate` | Run freshness-gated signal scan |
+| `POST /api/alerts/{id}/acknowledge` | Acknowledge an alert |
 
 ## Tests
 
@@ -80,8 +84,4 @@ See [methodology](docs/METHODOLOGY.md), [architecture](docs/ARCHITECTURE.md), [d
 pytest -q
 ```
 
-Synthetic demo seed:
-
-```bash
-python -m app.seed_demo
-```
+See [product proposal](docs/PRODUCT_PROPOSAL.md), [architecture](docs/ARCHITECTURE.md), [methodology](docs/METHODOLOGY.md) and [AI contract](docs/AI_CONTRACT.md).

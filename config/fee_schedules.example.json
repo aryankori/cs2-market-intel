@@ -1,0 +1,22 @@
+{
+  "CSFloat": {
+    "buy_fee_rate": null,
+    "sell_fee_rate": 0.02,
+    "withdrawal_fee_rate": null,
+    "fixed_cost": 0.0,
+    "currency": "USD",
+    "status": "partially_verified",
+    "is_assumption": false,
+    "notes": "CSFloat's public site currently advertises a 2% sale fee. Withdrawal costs vary by method and sales volume (publicly stated range 0.5%–2.5%); configure the user's applicable withdrawal rate before calculating cash net proceeds. Confirm current terms before deployment."
+  },
+  "Skinport": {
+    "buy_fee_rate": null,
+    "sell_fee_rate": null,
+    "withdrawal_fee_rate": null,
+    "fixed_cost": 0.0,
+    "currency": "USD",
+    "status": "unconfigured",
+    "is_assumption": false,
+    "notes": "Current fee schedule not configured. Confirm seller fees, payout costs, account/region conditions and any tiering from official current documentation before use."
+  }
+}
