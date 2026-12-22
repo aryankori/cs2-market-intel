@@ -1,87 +1,138 @@
-# Market Intelligence Platform
+# CS2 Market Intel
 
-An evidence-first digital market intelligence prototype. CS2 skins are the first vertical; provider adapters and analytics are designed to be extended to other fragmented digital markets.
+Tracks CS2 skin prices on CSFloat and Skinport, compares the cheapest listing with the 30-day median sale price, and shows what would be left after fees.
 
-> **Prototype status:** FastAPI + SQLite backend, read-only CSFloat and Skinport adapters, synthetic demo seed, fee-adjusted margin engine, liquidity proxy, evidence-linked insights, dashboard and in-app alerts. Ingestion is manually triggered. This is not a trading bot.
+![Dashboard with demo data: eight CS2 skins with the asking price, sale reference, net profit, return and liquidity](docs/dashboard.png)
 
-## Features
+The screenshot shows the built-in demo data, not real prices.
 
-- Collects CSFloat active buy-now listings (one page, up to 50 records per request).
-- Collects Skinport aggregate completed-sale statistics.
-- Stores timestamped observations and ingestion-run results.
-- Compares cheapest observed asks with a 30-day median completed-sale reference.
-- Calculates indicative margin only when buy, sale and withdrawal fees are configured.
-- Generates a transparent liquidity proxy and deterministic evidence summaries.
-- Creates deduplicated in-app alerts with freshness checks and acknowledgement.
+## Why it exists
 
-## Run locally
+A Counter-Strike 2 skin can look cheap on one marketplace and dear on another, but the gap often disappears once buying, selling and withdrawal fees are counted. This prototype collects prices from two marketplaces, keeps the time of every observation, and only shows a profit figure when all the fees are known. It is a research tool. It does not trade, and it never touches a Steam account.
 
-Requirements: Python 3.11+.
+## Install
 
-**Windows PowerShell**
+Requirements: Python 3.11 or newer.
+
+Windows PowerShell:
+
 ```powershell
+git clone https://github.com/aryankori/cs2-market-intel.git
+cd cs2-market-intel
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
-python -m app.seed_demo
-uvicorn app.main:app --reload
 ```
 
-**macOS / Linux**
-```bash
+macOS or Linux:
+
+```sh
+git clone https://github.com/aryankori/cs2-market-intel.git
+cd cs2-market-intel
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
+```
+
+## Usage
+
+Load the demo data and start the app:
+
+```sh
 python -m app.seed_demo
 uvicorn app.main:app --reload
 ```
 
-Dashboard: http://127.0.0.1:8000 · API docs: http://127.0.0.1:8000/docs
+```text
+Seeded 8 synthetic CS2 assets. All seeded observations are labelled data_mode='demo'.
+```
 
-Skip `python -m app.seed_demo` to start with an empty database.
+Open http://127.0.0.1:8000 for the dashboard, or http://127.0.0.1:8000/docs for the API docs. Skip the first command to start with an empty database.
 
-## Live data collection
+Ask the API for a summary:
 
-Start the app and use the dashboard's collection controls, or call:
+```sh
+curl http://127.0.0.1:8000/api/summary
+```
 
-- `POST /api/ingestion/run?source=csfloat&limit=50`
-- `POST /api/ingestion/run?source=skinport`
+```json
+{"tracked_assets":8,"marketplaces_observed":2,"observed_listings":59,"configured_opportunities":8,"last_updated":"2026-12-22T15:40:49.863627+00:00","data_mode":"demo"}
+```
 
-CSFloat's documented listings endpoint is read-only. Skinport's aggregated sales-history endpoint is rate-limited; the adapter spaces requests conservatively. See [data source review](docs/DATA_SOURCES.md). Confirm current provider terms and commercial usage rights before deployment.
+### Collect live prices
 
-## Analytical guardrails
+Use the buttons on the dashboard, or call the API while the app is running:
 
-- A completed-sale median is a historical benchmark, **not an executable bid**.
-- Initial matching uses `game + market_hash_name`; float, paint seed, stickers and variants are not fully resolved yet.
-- USD-only comparisons; FX conversion is not implemented.
-- Missing fees remain unknown and suppress net-profit output; they are never silently treated as zero.
-- Alerts require a fee-configured candidate, listing age ≤30 minutes and 30-day sales-stat age ≤24 hours. Duplicates are suppressed for six hours.
-- Demo observations and demo fee schedules are synthetic assumptions. They must not be mistaken for live market data or verified current fee routes.
-- No order execution, trading, Steam account access, automatic scheduling, external notification delivery, production LLM integration or multi-user authentication.
+```sh
+curl -X POST "http://127.0.0.1:8000/api/ingestion/run?source=csfloat&limit=50"
+curl -X POST "http://127.0.0.1:8000/api/ingestion/run?source=skinport"
+```
 
-## API
+- CSFloat: active buy-now listings, one page of up to 50 per request.
+- Skinport: totals of completed sales. Requests are spaced out because the endpoint is rate-limited.
 
-| Endpoint | Purpose |
+Collection only runs when you start it. Check each provider's current terms before relying on the data. See the [data source review](docs/DATA_SOURCES.md).
+
+### API
+
+| Endpoint | What it does |
 |---|---|
 | `GET /api/health` | Health check |
-| `GET /api/summary` | Dashboard KPIs |
-| `GET /api/assets` | Tracked assets |
-| `GET /api/assets/{id}/history` | Observation history |
-| `GET /api/opportunities` | Cross-market candidates |
-| `GET /api/insights` | Evidence summaries |
-| `GET /api/fees` / `PUT /api/fees/{marketplace}` | Fee schedule |
-| `POST /api/ingestion/run` | Manually collect from a source |
-| `GET /api/ingestion/runs` | Ingestion history |
-| `GET /api/alerts` | In-app alerts |
-| `POST /api/alerts/evaluate` | Run freshness-gated signal scan |
-| `POST /api/alerts/{id}/acknowledge` | Acknowledge an alert |
+| `GET /api/summary` | Dashboard totals |
+| `GET /api/assets` | Tracked skins |
+| `GET /api/assets/{id}/history` | Price history of one skin |
+| `GET /api/opportunities` | Price gaps between the two marketplaces |
+| `GET /api/insights` | Short written summaries with their evidence |
+| `GET /api/fees`, `PUT /api/fees/{marketplace}` | Read or set the fees |
+| `POST /api/ingestion/run` | Collect from one source |
+| `GET /api/ingestion/runs` | Past collection runs |
+| `GET /api/alerts` | Alerts inside the app |
+| `POST /api/alerts/evaluate` | Look for new alerts |
+| `POST /api/alerts/{id}/acknowledge` | Mark an alert as seen |
+
+## Limits
+
+- A 30-day median sale price is a past reference, not an offer you can sell into.
+- Skins are matched by market name only. Float, paint seed and stickers are not compared.
+- US dollars only.
+- If a fee is unknown, no profit is shown. It is never treated as zero.
+- The demo prices and demo fees are made up.
+- No trading, no automatic schedule, no outside notifications, no user accounts.
+
+## Project structure
+
+```text
+app/main.py        FastAPI app and routes
+app/adapters/      CSFloat and Skinport clients
+app/ingestion.py   collects prices and stores them
+app/analytics.py   margins after fees and the liquidity score
+app/alerts.py      alerts and freshness checks
+app/db.py          SQLite storage
+app/seed_demo.py   demo data
+app/static/        the dashboard page
+config/            example fee schedule
+docs/              method, architecture and data sources
+tests/             tests
+```
 
 ## Tests
 
-```bash
-pytest -q
+```sh
+python -m pytest -q
 ```
 
-See [product proposal](docs/PRODUCT_PROPOSAL.md), [architecture](docs/ARCHITECTURE.md), [methodology](docs/METHODOLOGY.md) and [AI contract](docs/AI_CONTRACT.md).
+## Tech stack
+
+- Python, FastAPI and Uvicorn
+- SQLite
+- One HTML page for the dashboard, with no build step
+
+## Status
+
+experiment. The demo, dashboard, API and tests work. More detail: [method](docs/METHODOLOGY.md), [architecture](docs/ARCHITECTURE.md), [product proposal](docs/PRODUCT_PROPOSAL.md) and [AI contract](docs/AI_CONTRACT.md).
+
+## Licence
+
+No licence: all rights reserved.
