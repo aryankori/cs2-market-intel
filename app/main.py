@@ -1,8 +1,11 @@
+import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from app.db import connect, init_db, get_setting_fees, save_fee_schedule
@@ -13,17 +16,34 @@ from app.alerts import evaluate_opportunity_alerts, list_alerts, acknowledge_ale
 load_dotenv()
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Market Intelligence Platform", version="0.1.0")
+# This app has no login, so it must only answer the person at this computer.
+# Checking Host stops a website that points its own name at 127.0.0.1.
+# Set ALLOWED_HOSTS (comma separated) when the app is served under another name.
+ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
+
+@app.middleware("http")
+async def block_other_sites(request: Request, call_next):
+    """Refuse changes that a page on another website asks the browser to make."""
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        foreign = origin is not None and urlsplit(origin).netloc != request.headers.get("host")
+        if foreign or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
+            return JSONResponse({"detail": "Request from another site refused"}, status_code=403)
+    return await call_next(request)
+
+# Added last, so it runs first.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 class FeeInput(BaseModel):
     buy_fee_rate: float | None = Field(None, ge=0, le=1)
     sell_fee_rate: float | None = Field(None, ge=0, le=1)
     withdrawal_fee_rate: float | None = Field(None, ge=0, le=1)
-    fixed_cost: float = Field(0, ge=0)
-    currency: str = "USD"
-    status: str = "configured"
+    fixed_cost: float = Field(0, ge=0, le=1_000_000, allow_inf_nan=False)
+    currency: str = Field("USD", max_length=3)
+    status: str = Field("configured", max_length=40)
     is_assumption: bool = False
-    notes: str = ""
+    notes: str = Field("", max_length=2000)
 
 @app.on_event("startup")
 def startup():
